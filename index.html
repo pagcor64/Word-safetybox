@@ -728,3 +728,35 @@ function render(d){
   },400);
 })();
 </script>
+<script>
+(function(){
+  var pEs="AAAAAEEEEEOOOOIIUUSNRRLDCTMPBGVYZJ".split("");
+  var pEn="AAAAAEEEEEOOOIIUUTNRSLHDCMWFGPYBVK".split("");
+  var dashSpots={};
+
+  var origDrawVault=window.drawVault;
+  window.drawVault=function(){
+    var pool=(st.data&&st.data.dictLang==="en")?pEn:pEs;
+    if(st.rings&&st.rings.length){
+      st.rings=st.rings.map(function(ring,idx){
+        var noDash=ring.map(function(ch){
+          return ch==="-"?pool.at(Math.floor(Math.random()*pool.length)):ch;
+        });
+        if(dashSpots[idx]===undefined||dashSpots[idx]>=noDash.length){
+          dashSpots[idx]=Math.floor(Math.random()*noDash.length);
+        }
+        noDash[dashSpots[idx]]="-";
+        return noDash;
+      });
+    }
+    origDrawVault();
+  };
+
+  var origRearr=window.rearrangeRings;
+  window.rearrangeRings=function(){
+    dashSpots={};
+    origRearr();
+    window.drawVault();
+  };
+})();
+</script>
