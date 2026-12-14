@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Caja de Palabras</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--acc:#38bdf8;--gold:#fbbf24;--ok:#10b981;--err:#f43f5e;--txt:#f8fafc}
+  body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);margin:0;padding:12px;display:flex;justify-content:center}
+  .app{width:100%;max-width:460px}
+  .card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  h1,h2,h3{margin:0 0 10px;text-align:center}
+  input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:none;font-size:15px;box-sizing:border-box}
+  input,select{background:#0f172a;color:#fff;border:1px solid #334155}
+  button{background:var(--acc);color:#0f172a;font-weight:800;cursor:pointer}
+  button.sec{background:#334155;color:#fff}
+  button.ok{background:var(--ok);color:#0f172a}
+  button.gold{background:var(--gold);color:#0f172a}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .hide{display:none!important}
+  .badge{display:inline-block;background:#334155;padding:4px 10px;border-radius:20px;font-size:12px;margin:2px;font-weight:700}
+  .vault-wrap{position:relative;width:300px;height:300px;margin:10px auto;user-select:none}
+  .ring{position:absolute;border-radius:50%;border:2px solid #475569;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box}
+  .r0{width:296px;height:296px;background:#0b1220}
+  .r1{width:236px;height:236px;background:#111c30}
+  .r2{width:176px;height:176px;background:#16253f}
+  .r3{width:116px;height:116px;background:#1c2f4f}
+  .r4{width:56px;height:56px;background:#243b63;border-color:var(--gold)}
+  .aim-line{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:34px;height:152px;border:2px solid var(--gold);border-radius:16px;background:rgba(251,191,36,.12);pointer-events:none;z-index:10}
+  .ltr{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;color:#e2e8f0;pointer-events:none}
+  .ltr.on{color:var(--gold);font-size:18px;text-shadow:0 0 8px rgba(251,191,36,.8)}
+  .ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0;background:#0f172a;padding:5px 8px;border-radius:8px}
+  .ctrl-row button{width:46px;padding:6px;margin:0;font-size:16px}
+  .word-pill{display:inline-block;background:#064e3b;color:#6ee7b7;border:1px solid #10b981;padding:4px 9px;border-radius:14px;font-size:13px;font-weight:700;margin:3px}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #334155;font-size:14px}
+</style>
+</head>
+<body class="notranslate">
+<div class="app">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:6px">
+    <button id="langBtn" class="sec" style="width:auto;padding:5px 12px;margin:0;font-size:12px" onclick="toggleLang()">🌐 Español (EN)</button>
+  </div>
+
+  <div id="sLogin" class="card">
+    <h1>🔐 Caja de Palabras</h1>
+    <input id="pName" maxlength="16" placeholder="Tu nombre">
+    <button id="bCreate" onclick="createRoom()">Crear Sala (1 a 100 jugadores)</button>
+    <hr style="border-color:#334155;margin:12px 0">
+    <input id="jCode" maxlength="4" style="text-transform:uppercase" placeholder="Código de 4 letras">
+    <button id="bJoin" class="sec" onclick="joinRoom()">Unirme a la Sala</button>
+  </div>
+
+  <div id="sLobby" class="card hide">
+    <h2>Sala: <span id="lCode" style="color:var(--gold)"></span></h2>
+    <img id="qrImg" width="140" height="140" style="display:block;margin:6px auto;border-radius:10px;background:#fff;padding:6px">
+    <p id="pCount" style="text-align:center;color:#94a3b8;font-size:13px;margin:4px 0"></p>
+    <div id="admOpts" class="hide">
+      <select id="tGlobal">
+        <option value="5">Tiempo Global: 5 min (2m + 2m + 1m Final)</option>
+        <option value="4">Tiempo Global: 4 min (90s + 90s + 60s Final)</option>
+        <option value="10">Tiempo Global: 10 min (4m + 4m + 2m Final)</option>
+      </select>
+      <select id="bLang">
+        <option value="es">Diccionario: Español</option>
+        <option value="en">Dictionary: English</option>
+      </select>
+      <button class="ok" onclick="startTournament()">Comenzar Partida</button>
+    </div>
+    <p id="wHost" style="text-align:center;color:#94a3b8;font-size:14px">Esperando que el anfitrión inicie...</p>
+    <div id="lPlayers" style="max-height:180px;overflow-y:auto"></div>
+  </div>
+
+  <div id="sGame" class="card hide">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span id="phaseBadge" class="badge" style="background:var(--gold);color:#0f172a">Ronda 1</span>
+      <span id="clockBadge" class="badge" style="font-size:16px;color:#fbbf24">02:00</span>
+      <span id="scoreBadge" class="badge" style="background:var(--ok);color:#0f172a">0 pts</span>
+    </div>
+
+    <div id="watchBox" class="hide" style="text-align:center;padding:12px">
+      <h3 id="watchTitle" style="color:var(--ok)"></h3>
+      <p id="watchSub" style="color:#94a3b8;font-size:13px"></p>
+      <div id="liveBoard"></div>
+    </div>
+
+    <div id="playBox">
+      <div class="vault-wrap" id="vault">
+        <div class="ring r0"></div><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+        <div class="aim-line"></div>
+        <div id="lettersLayer"></div>
+      </div>
+
+      <div style="text-align:center;margin:6px 0">
+        <span style="font-size:12px;color:#94a3b8" id="readLbl">Mira vertical (arriba -> centro):</span>
+        <div id="wordPreview" style="font-size:24px;font-weight:900;letter-spacing:4px;color:var(--gold);min-height:30px">-----</div>
+        <div style="display:flex;gap:6px;justify-content:center;margin-top:4px">
+          <button id="btnLen3" class="sec" style="width:auto;padding:6px 12px;font-size:13px" onclick="claimWord(3)">Cobrar 3 letras</button>
+          <button id="btnLen4" class="sec" style="width:auto;padding:6px 12px;font-size:13px" onclick="claimWord(4)">Cobrar 4 letras</button>
+          <button id="btnLen5" class="gold" style="width:auto;padding:6px 12px;font-size:13px" onclick="claimWord(5)">Cobrar 5 letras</button>
+        </div>
+        <div id="msgFeedback" style="font-size:13px;min-height:18px;margin-top:4px;font-weight:700"></div>
+      </div>
+
+      <div id="ringCtrls"></div>
+      <button id="btnShuffle" class="sec" style="margin-top:6px" onclick="rearrangeRings()">🔀 Reubicar letras</button>
+      <div id="myWords" style="margin-top:8px;max-height:90px;overflow-y:auto"></div>
+    </div>
+  </div>
+
+  <div id="sEnd" class="card hide" style="text-align:center">
+    <div style="font-size:48px">🏆🔐</div>
+    <h1 id="endTitle" style="color:var(--gold)">¡CAMPEÓN!</h1>
+    <h2 id="champTxt"></h2>
+    <div id="finalRanking" style="text-align:left;margin:12px 0"></div>
+    <button id="bAgain" class="ok hide" onclick="backToLobby()">Nueva Partida</button>
+  </div>
+</div>
