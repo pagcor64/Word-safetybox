@@ -691,3 +691,40 @@ function render(d){
   },500);
 })();
 </script>
+<script>
+(function(){
+  var poolEs="AAAAAEEEEEOOOOIIUUSNRRLDCTMPBGVYZJ".split("");
+  var poolEn="AAAAAEEEEEOOOIIUUTNRSLHDCMWFGPYBVK".split("");
+
+  function oneDashPerRing(rings){
+    var pool=(st.data&&st.data.dictLang==="en")?poolEn:poolEs;
+    return rings.map(function(ring){
+      var clean=ring.map(function(ch){
+        return ch==="-"?pool.at(Math.floor(Math.random()*pool.length)):ch;
+      });
+      var dashPos=Math.floor(Math.random()*clean.length);
+      clean[dashPos]="-";
+      return clean;
+    });
+  }
+
+  var prevRearr2=window.rearrangeRings;
+  window.rearrangeRings=function(){
+    prevRearr2();
+    st.rings=oneDashPerRing(st.rings);
+    window.drawVault();
+  };
+
+  setInterval(function(){
+    if(st.rings&&st.rings.length){
+      var needsFix=st.rings.some(function(r){
+        return r.filter(function(c){return c==="-";}).length!==1;
+      });
+      if(needsFix){
+        st.rings=oneDashPerRing(st.rings);
+        window.drawVault();
+      }
+    }
+  },400);
+})();
+</script>
