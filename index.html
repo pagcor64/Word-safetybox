@@ -952,3 +952,47 @@ function render(d){
   if(st.rings&&st.rings.length)window.drawVault();
 })();
 </script>
+<script>
+(function(){
+  var r4El=document.querySelector(".r4");
+  if(r4El)r4El.remove();
+
+  var gradCss=document.createElement("style");
+  gradCss.innerHTML=".vault-wrap{width:336px!important;height:336px!important}"
+    +".r0{width:332px!important;height:332px!important;background:radial-gradient(circle,#064e3b 60%,#022c22 100%)!important;border:2px solid #10b981!important}"
+    +".r1{width:276px!important;height:276px!important;background:radial-gradient(circle,#065f46 60%,#064e3b 100%)!important;border:2px solid #34d399!important}"
+    +".r2{width:220px!important;height:220px!important;background:radial-gradient(circle,#047857 60%,#065f46 100%)!important;border:2px solid #34d399!important}"
+    +".r3{width:164px!important;height:164px!important;background:radial-gradient(circle,#059669 40%,#047857 100%)!important;border:2px solid #6ee7b7!important}"
+    +".aim-line{height:152px!important;width:36px!important;top:4px!important;border-color:#fbbf24!important;background:rgba(251,191,36,.16)!important}";
+  document.head.appendChild(gradCss);
+
+  var prevDrawGrad=window.drawVault;
+  window.drawVault=function(){
+    prevDrawGrad();
+    var layer=document.getElementById("lettersLayer");
+    if(!layer||!st.rings||!st.rings.length)return;
+    layer.innerHTML="";
+    var wideRadii="152,124,96,68,40".split(",").map(Number);
+
+    st.rings.forEach(function(ring,rIdx){
+      var len=ring.length;
+      var off=((st.offsets.at(rIdx)%len)+len)%len;
+      var rad=wideRadii.at(rIdx);
+      for(var i=0;i<len;i++){
+        var charIdx=(off+i)%len;
+        var ang=(-Math.PI/2)+(i*(2*Math.PI/len));
+        var x=168+rad*Math.cos(ang);
+        var y=168+rad*Math.sin(ang);
+        var sp=document.createElement("div");
+        sp.className=i===0?"ltr on":"ltr";
+        sp.style.left=x+"px";
+        sp.style.top=y+"px";
+        sp.innerText=ring.at(charIdx);
+        layer.appendChild(sp);
+      }
+    });
+  };
+
+  if(st.rings&&st.rings.length)window.drawVault();
+})();
+</script>
