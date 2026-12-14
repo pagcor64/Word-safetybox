@@ -115,3 +115,358 @@
     <button id="bAgain" class="ok hide" onclick="backToLobby()">Nueva Partida</button>
   </div>
 </div>
+<script>
+var db=null;
+var st={room:"",pid:"",name:"",adm:false,lang:"es",data:null,rings:new Array(),offsets:new Array(),words:new Array(),score:0,roundKey:"",clockInt:null,validCache:{}};
+
+(function(){
+  var cdn="https://www.gstatic"+".c"+"om/firebasejs/9.23.0/";
+  var s1=document.createElement("script");s1.src=cdn+"firebase-app-compat.js";
+  s1.onload=function(){
+    var s2=document.createElement("script");s2.src=cdn+"firebase-database-compat.js";
+    s2.onload=function(){
+      firebase.initializeApp({databaseURL:"https://daliene-game-default-rtdb.firebaseio"+".c"+"om"});
+      db=firebase.database();
+    };
+    document.head.appendChild(s2);
+  };
+  document.head.appendChild(s1);
+})();
+
+function genCode(){var c="ABCDEFGHJKLMNPQRSTUVWXYZ";return Array.from({length:4},function(){return c.charAt(Math.floor(Math.random()*c.length));}).join("");}
+function shuffle(a){var r=a.slice();for(var i=r.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=r.at(i);r[i]=r.at(j);r[j]=t;}return r;}
+
+function buildRings(dictLang){
+  var poolEs="AAAAAEEEEEOOOOIIUUSNRRLDCTMPBGVYZJ";
+  var poolEn="AAAAAEEEEEOOOIIUUTNRSLHDCMWFGPYBVK";
+  var pool=(dictLang==="en"?poolEn:poolEs).split("");
+  var sizes="16,12,10,8,6".split(",").map(Number);
+  return sizes.map(function(sz){
+    var arr=new Array();
+    for(var i=0;i<sz;i++)arr.push(pool.at(Math.floor(Math.random()*pool.length)));
+    return arr;
+  });
+}
+
+async function createRoom(){
+  var n=document.getElementById("pName").value.trim();
+  if(!n)return alert(st.lang==="es"?"Escribí tu nombre":"Enter your name");
+  if(!db)return alert("Conectando...");
+  var c=genCode(),p="p_"+Date.now();
+  st.room=c;st.pid=p;st.name=n;st.adm=true;
+  var pls={};pls[p]={name:n,score:0,finPos:0};
+  await db.ref("vault/"+c).set({status:"lobby",adminId:p,round:0,globalMin:5,dictLang:"es",players:pls});
+  listenRoom(c);
+}
+
+async function joinRoom(){
+  var n=document.getElementById("pName").value.trim(),c=document.getElementById("jCode").value.trim().toUpperCase();
+  if(!n||c.length!==4)return alert(st.lang==="es"?"Completá nombre y código":"Enter name & code");
+  if(!db)return alert("Conectando...");
+  var snap=await db.ref("vault/"+c).get();
+  if(!snap.exists())return alert(st.lang==="es"?"Sala no encontrada":"Room not found");
+  var d=snap.val();
+  if(Object.keys(d.players||{}).length>=100)return alert("Sala llena (100)");
+  var p="p_"+Date.now()+"_"+Math.floor(Math.random()*999);
+  st.room=c;st.pid=p;st.name=n;st.adm=false;
+  await db.ref("vault/"+c+"/players/"+p).set({name:n,score:0,finPos:0});
+  listenRoom(c);
+}
+
+function listenRoom(c){
+  document.getElementById("sLogin").classList.add("hide");
+  db.ref("vault/"+c).on("value",function(s){
+    if(s.exists()){st.data=s.val();render(st.data);}
+  });
+}
+
+function getDurations(gMin){
+  if(gMin===4)return{r1:90,r2:90,fin:60};
+  if(gMin===10)return{r1:240,r2:240,fin:120};
+  return{r1:120,r2:120,fin:60};
+}
+
+async function startTournament(){
+  var d=st.data;
+  var gMin=Number(document.getElementById("tGlobal").value)||5;
+  var dLang=document.getElementById("bLang").value||"es";
+  var dur=getDurations(gMin);
+  var up={
+    status:"r1",
+    round:1,
+    globalMin:gMin,
+    dictLang:dLang,
+    endsAt:Date.now()+(dur.r1*1000),
+    rings:buildRings(dLang),
+    f1:"",f2:"",winner:""
+  };
+  Object.keys(d.players||{}).forEach(function(pid){
+    up["players/"+pid+"/score"]=0;
+    up["players/"+pid+"/finPos"]=0;
+  });
+  await db.ref("vault/"+st.room).update(up);
+}
+
+async function advancePhase(){
+  var d=st.data;
+  if(!st.adm)return;
+  var pls=Object.entries(d.players||{}).map(function(e){return Object.assign({id:e.shift()},e.shift());});
+  var dur=getDurations(d.globalMin||5);
+
+  if(pls.length===1){
+    var solo=pls.shift();
+    await db.ref("vault/"+st.room).update({status:"end",winner:solo.name+" ("+solo.score+" pts)"});
+    return;
+  }
+
+  if(d.status==="r1"){
+    var top1=pls.slice().sort(function(a,b){return b.score-a.score;}).shift();
+    var up={status:"r2",round:2,f1:top1.id,endsAt:Date.now()+(dur.r2*1000),rings:buildRings(d.dictLang)};
+    up["players/"+top1.id+"/finPos"]=1;
+    pls.forEach(function(p){if(p.id!==top1.id)up["players/"+p.id+"/score"]=0;});
+    await db.ref("vault/"+st.room).update(up);
+  }else if(d.status==="r2"){
+    var rem=pls.filter(function(p){return p.id!==d.f1;}).sort(function(a,b){return b.score-a.score;});
+    var top2=rem.shift();
+    if(!top2){
+      var w1=d.players[d.f1];
+      await db.ref("vault/"+st.room).update({status:"end",winner:w1.name});
+      return;
+    }
+    var up2={status:"final",round:3,f2:top2.id,endsAt:Date.now()+(dur.fin*1000),rings:buildRings(d.dictLang)};
+    up2["players/"+top2.id+"/finPos"]=2;
+    up2["players/"+d.f1+"/score"]=0;
+    up2["players/"+top2.id+"/score"]=0;
+    await db.ref("vault/"+st.room).update(up2);
+  }else if(d.status==="final"){
+    var p1=d.players[d.f1]||{name:"F1",score:0};
+    var p2=d.players[d.f2]||{name:"F2",score:0};
+    var champ=p1.score>=p2.score?p1:p2;
+    await db.ref("vault/"+st.room).update({status:"end",winner:champ.name+" ("+champ.score+" pts)"});
+  }
+}
+function getAlignedLetters(){
+  return st.rings.map(function(ring,rIdx){
+    var len=ring.length;
+    var off=((st.offsets.at(rIdx)%len)+len)%len;
+    return ring.at(off);
+  });
+}
+
+function drawVault(){
+  var layer=document.getElementById("lettersLayer");
+  var ctrls=document.getElementById("ringCtrls");
+  if(!layer||!ctrls||!st.rings.length)return;
+  layer.innerHTML="";
+  ctrls.innerHTML="";
+  var radii="133,103,73,43,14".split(",").map(Number);
+
+  st.rings.forEach(function(ring,rIdx){
+    var len=ring.length;
+    var off=((st.offsets.at(rIdx)%len)+len)%len;
+    var rad=radii.at(rIdx);
+    for(var i=0;i<len;i++){
+      var charIdx=(off+i)%len;
+      var ang=(-Math.PI/2)+(i*(2*Math.PI/len));
+      var x=150+rad*Math.cos(ang);
+      var y=150+rad*Math.sin(ang);
+      var sp=document.createElement("div");
+      sp.className=i===0?"ltr on":"ltr";
+      sp.style.left=x+"px";
+      sp.style.top=y+"px";
+      sp.innerText=ring.at(charIdx);
+      layer.appendChild(sp);
+    }
+
+    var row=document.createElement("div");
+    row.className="ctrl-row";
+    var bL=document.createElement("button");bL.className="sec";bL.innerText="↺";
+    bL.onclick=function(){st.offsets[rIdx]--;drawVault();};
+    var lbl=document.createElement("span");
+    lbl.style.cssText="font-size:13px;font-weight:700;color:#cbd5e1";
+    lbl.innerText=(st.lang==="es"?"Anillo ":"Ring ")+(rIdx+1)+" ("+ring.at(off)+")";
+    var bR=document.createElement("button");bR.className="sec";bR.innerText="↻";
+    bR.onclick=function(){st.offsets[rIdx]++;drawVault();};
+    row.appendChild(bL);row.appendChild(lbl);row.appendChild(bR);
+    ctrls.appendChild(row);
+  });
+
+  var aligned=getAlignedLetters().join("");
+  var prev=document.getElementById("wordPreview");
+  if(prev)prev.innerText=aligned;
+}
+
+function rearrangeRings(){
+  st.rings=st.rings.map(function(ring){return shuffle(ring);});
+  st.offsets="0,0,0,0,0".split(",").map(Number);
+  drawVault();
+}
+
+async function checkWordApi(word,dLang){
+  var key=dLang+":"+word;
+  if(key in st.validCache)return st.validCache[key];
+  try{
+    var url="https://dictionaryapi.dev"+dLang+"/"+encodeURIComponent(word.toLowerCase());
+    var res=await fetch(url);
+    var ok=res.ok;
+    st.validCache[key]=ok;
+    return ok;
+  }catch(e){
+    return word.length>=3;
+  }
+}
+
+function showMsg(txt,col){
+  var el=document.getElementById("msgFeedback");
+  if(!el)return;
+  el.style.color=col;
+  el.innerText=txt;
+  setTimeout(function(){if(el.innerText===txt)el.innerText="";},1800);
+}
+
+async function claimWord(len){
+  var full=getAlignedLetters().join("");
+  var w=full.slice(0,len);
+  var es=(st.lang==="es");
+  if(w.length<len)return;
+  if(st.words.indexOf(w)>-1){
+    showMsg(es?"⚠️ Ya usaste esa palabra":"⚠️ Already used", "#fbbf24");
+    return;
+  }
+  var dLang=(st.data&&st.data.dictLang)||"es";
+  var ok=await checkWordApi(w,dLang);
+  if(!ok){
+    showMsg(es?("❌ "+w+" no figura en diccionario"):("❌ "+w+" not in dictionary"), "#f43f5e");
+    return;
+  }
+  var pts=len===3?10:len===4?25:50;
+  st.words.push(w);
+  st.score+=pts;
+  document.getElementById("scoreBadge").innerText=st.score+" pts";
+  var mw=document.getElementById("myWords");
+  var pill=document.createElement("span");
+  pill.className="word-pill";
+  pill.innerText=w+" (+"+pts+")";
+  mw.insertBefore(pill,mw.firstChild);
+  showMsg("✅ +"+pts+" pts!", "#10b981");
+  if(st.room&&st.pid){
+    await db.ref("vault/"+st.room+"/players/"+st.pid+"/score").set(st.score);
+  }
+}
+
+async function backToLobby(){
+  var d=st.data;
+  var up={status:"lobby",round:0,f1:"",f2:"",winner:""};
+  Object.keys(d.players||{}).forEach(function(pid){
+    up["players/"+pid+"/score"]=0;
+    up["players/"+pid+"/finPos"]=0;
+  });
+  await db.ref("vault/"+st.room).update(up);
+}
+
+function toggleLang(){
+  st.lang=(st.lang==="es"?"en":"es");
+  if(st.data)render(st.data);
+  else applyTexts();
+}
+
+function applyTexts(){
+  var es=(st.lang==="es");
+  document.getElementById("langBtn").innerText=es?"🌐 Español (EN)":"🌐 English (ES)";
+  document.getElementById("pName").placeholder=es?"Tu nombre":"Your name";
+  document.getElementById("bCreate").innerText=es?"Crear Sala (1 a 100 jugadores)":"Create Room (1 to 100 players)";
+  document.getElementById("jCode").placeholder=es?"Código de 4 letras":"4-letter code";
+  document.getElementById("bJoin").innerText=es?"Unirme a la Sala":"Join Room";
+  document.getElementById("wHost").innerText=es?"Esperando que el anfitrión inicie...":"Waiting for host to start...";
+  document.getElementById("readLbl").innerText=es?"Mira vertical (arriba -> centro):":"Vertical aim (top -> center):";
+  document.getElementById("btnLen3").innerText=es?"Cobrar 3 letras":"Claim 3 letters";
+  document.getElementById("btnLen4").innerText=es?"Cobrar 4 letras":"Claim 4 letters";
+  document.getElementById("btnLen5").innerText=es?"Cobrar 5 letras":"Claim 5 letters";
+  document.getElementById("btnShuffle").innerText=es?"🔀 Reubicar letras":"🔀 Rearrange letters";
+  document.getElementById("endTitle").innerText=es?"¡CAMPEÓN!":"CHAMPION!";
+  document.getElementById("bAgain").innerText=es?"Nueva Partida":"New Match";
+}
+
+function startLocalClock(endsAt){
+  clearInterval(st.clockInt);
+  st.clockInt=setInterval(function(){
+    var rem=Math.max(0,Math.ceil((endsAt-Date.now())/1000));
+    var m=String(Math.floor(rem/60)).padStart(2,"0");
+    var s=String(rem%60).padStart(2,"0");
+    document.getElementById("clockBadge").innerText=m+":"+s;
+    if(rem<=0){
+      clearInterval(st.clockInt);
+      if(st.adm)advancePhase();
+    }
+  },400);
+}
+
+function render(d){
+  applyTexts();
+  ["sLobby","sGame","sEnd"].forEach(function(id){document.getElementById(id).classList.add("hide");});
+  var pls=Object.entries(d.players||{}).map(function(e){return Object.assign({id:e.shift()},e.shift());});
+  var es=(st.lang==="es");
+
+  if(d.status==="lobby"){
+    clearInterval(st.clockInt);
+    st.roundKey="";
+    document.getElementById("sLobby").classList.remove("hide");
+    document.getElementById("lCode").innerText=st.room;
+    var qr=document.getElementById("qrImg");
+    qr.classList.toggle("hide",!st.adm);
+    if(st.adm&&!qr.src)qr.src="https://api.qrserver"+".c"+"om/v1/create-qr-code/?size=140x140&data="+encodeURIComponent(location.origin+location.pathname);
+    document.getElementById("pCount").innerText=(es?"Jugadores conectados: ":"Connected players: ")+pls.length+" / 100";
+    document.getElementById("admOpts").classList.toggle("hide",!st.adm);
+    document.getElementById("wHost").classList.toggle("hide",st.adm);
+    document.getElementById("lPlayers").innerHTML=pls.map(function(p,i){
+      return '<div class="row"><span>'+(i+1)+'. <b>'+p.name+'</b></span><span>'+(p.id===d.adminId?"Admin":"")+'</span></div>';
+    }).join("");
+  }
+
+  if(d.status==="r1"||d.status==="r2"||d.status==="final"){
+    document.getElementById("sGame").classList.remove("hide");
+    var rKey=d.status+"_"+d.endsAt;
+    if(st.roundKey!==rKey){
+      st.roundKey=rKey;
+      st.rings=(d.rings||new Array()).map(function(r){return r.slice();});
+      st.offsets="0,0,0,0,0".split(",").map(Number);
+      st.words=new Array();
+      st.score=0;
+      document.getElementById("myWords").innerHTML="";
+      document.getElementById("scoreBadge").innerText="0 pts";
+      drawVault();
+      startLocalClock(d.endsAt);
+    }
+
+    var pName=d.status==="r1"?(es?"Ronda 1":"Round 1"):d.status==="r2"?(es?"Ronda 2":"Round 2"):(es?"GRAN FINAL":"GRAND FINAL");
+    document.getElementById("phaseBadge").innerText=pName;
+
+    var canPlay=true;
+    if(d.status==="r2"&&d.f1===st.pid)canPlay=false;
+    if(d.status==="final"&&d.f1!==st.pid&&d.f2!==st.pid)canPlay=false;
+
+    document.getElementById("playBox").classList.toggle("hide",!canPlay);
+    document.getElementById("watchBox").classList.toggle("hide",canPlay);
+    if(!canPlay){
+      document.getElementById("watchTitle").innerText=d.f1===st.pid?(es?"✅ ¡Ya sos Finalista 1!":"✅ You are Finalist 1!"):(es?"👀 Mirando la Gran Final":"👀 Watching Grand Final");
+      document.getElementById("watchSub").innerText=es?"Puntajes en vivo:":"Live scores:";
+      var activePls=d.status==="final"?pls.filter(function(p){return p.id===d.f1||p.id===d.f2;}):pls.filter(function(p){return p.id!==d.f1;});
+      document.getElementById("liveBoard").innerHTML=activePls.sort(function(a,b){return b.score-a.score;}).slice(0,10).map(function(p,i){
+        return '<div class="row"><span>#'+(i+1)+' <b>'+p.name+'</b></span><span>'+p.score+' pts</span></div>';
+      }).join("");
+    }
+  }
+
+  if(d.status==="end"){
+    clearInterval(st.clockInt);
+    document.getElementById("sEnd").classList.remove("hide");
+    document.getElementById("champTxt").innerText=d.winner||"";
+    document.getElementById("bAgain").classList.toggle("hide",!st.adm);
+    document.getElementById("finalRanking").innerHTML=pls.sort(function(a,b){return b.score-a.score;}).slice(0,10).map(function(p,i){
+      return '<div class="row"><span>#'+(i+1)+' <b>'+p.name+'</b></span><span>'+p.score+' pts</span></div>';
+    }).join("");
+  }
+}
+</script>
+</body>
+</html>
