@@ -497,3 +497,69 @@ function render(d){
   if(st.rings&&st.rings.length)window.drawVault();
 })();
 </script>
+<script>
+(function(){
+  var origBuild=window.buildRings;
+  window.buildRings=function(dLang){
+    var rings=origBuild(dLang);
+    return rings.map(function(ring,idx){
+      if(idx<3)return ring;
+      return ring.map(function(ch,i){
+        return(i%3===0)?"-":ch;
+      });
+    });
+  };
+
+  function getCleanWord(){
+    var aligned=getAlignedLetters();
+    var w="";
+    for(var i=0;i<aligned.length;i++){
+      var ch=aligned.at(i);
+      if(ch==="-")break;
+      w+=ch;
+    }
+    return w;
+  }
+
+  var b3=document.getElementById("btnLen3");
+  var b4=document.getElementById("btnLen4");
+  var b5=document.getElementById("btnLen5");
+  if(b4)b4.classList.add("hide");
+  if(b5)b5.classList.add("hide");
+  if(b3){
+    b3.className="gold";
+    b3.style.cssText="width:100%;padding:12px;font-size:16px;margin-top:6px";
+    b3.removeAttribute("onclick");
+    b3.onclick=function(){
+      var w=getCleanWord();
+      if(w.length<3){
+        showMsg(st.lang==="es"?"⚠️ Mínimo 3 letras seguidas":"⚠️ Minimum 3 letters","#fbbf24");
+        return;
+      }
+      window.claimWord(w.length);
+    };
+  }
+
+  var prevDraw2=window.drawVault;
+  window.drawVault=function(){
+    prevDraw2();
+    var aligned=getAlignedLetters();
+    var w=getCleanWord();
+    var prev=document.getElementById("wordPreview");
+    if(prev){
+      prev.style.fontSize="24px";
+      prev.style.letterSpacing="4px";
+      prev.innerText=aligned.join(" ");
+    }
+    var es=(st.lang==="es");
+    if(b3){
+      b3.innerText=w.length>=3?((es?"✅ Cobrar: ":"✅ Claim: ")+w+" ("+w.length+" "+(es?"letras)":"letters)")):(es?"Alineá al menos 3 letras":"Align at least 3 letters");
+    }
+  };
+
+  if(st.rings&&st.rings.length){
+    st.rings=window.buildRings((st.data&&st.data.dictLang)||"es");
+    window.drawVault();
+  }
+})();
+</script>
