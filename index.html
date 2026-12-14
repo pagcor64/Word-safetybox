@@ -657,3 +657,37 @@ function render(d){
   };
 })();
 </script>
+<script>
+(function(){
+  function putDashes5(rings){
+    return rings.map(function(ring){
+      return ring.map(function(ch,i){
+        return(i%4===0)?"-":ch;
+      });
+    });
+  }
+
+  var prevStart=window.startTournament;
+  window.startTournament=async function(){
+    await prevStart();
+    if(st.rings&&st.rings.length){
+      st.rings=putDashes5(st.rings);
+      window.drawVault();
+    }
+  };
+
+  var prevRearr=window.rearrangeRings;
+  window.rearrangeRings=function(){
+    prevRearr();
+    st.rings=putDashes5(st.rings);
+    window.drawVault();
+  };
+
+  setInterval(function(){
+    if(st.rings&&st.rings.length&&st.rings.at(0).indexOf("-")<0){
+      st.rings=putDashes5(st.rings);
+      window.drawVault();
+    }
+  },500);
+})();
+</script>
