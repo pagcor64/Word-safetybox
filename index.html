@@ -760,3 +760,77 @@ function render(d){
   };
 })();
 </script>
+<script>
+(function(){
+  for(var id=1;id<9999;id++)clearInterval(id);
+  if(st.data&&st.data.endsAt)startLocalClock(st.data.endsAt);
+
+  var stEl=document.createElement("style");
+  stEl.innerHTML=".r0{background:#022c22!important;border-color:#10b981!important}.r1{background:#064e3b!important;border-color:#10b981!important}.r2{background:#065f46!important;border-color:#34d399!important}.r3{background:#047857!important;border-color:#34d399!important}.r4{background:#059669!important;border-color:#fbbf24!important}";
+  document.head.appendChild(stEl);
+
+  var pEs="AAAAAEEEEEOOOOIIUUSNRRLDCTMPBGVYZJ".split("");
+  var pEn="AAAAAEEEEEOOOIIUUTNRSLHDCMWFGPYBVK".split("");
+  var dashSpots={};
+
+  function enforceOneDash(){
+    var pool=(st.data&&st.data.dictLang==="en")?pEn:pEs;
+    if(!st.rings||!st.rings.length)return;
+    st.rings=st.rings.map(function(ring,idx){
+      var noDash=ring.map(function(ch){
+        return ch==="-"?pool.at(Math.floor(Math.random()*pool.length)):ch;
+      });
+      if(dashSpots[idx]===undefined||dashSpots[idx]>=noDash.length){
+        dashSpots[idx]=Math.floor(Math.random()*noDash.length);
+      }
+      noDash[dashSpots[idx]]="-";
+      return noDash;
+    });
+  }
+
+  function extractValidWord(){
+    var aligned=getAlignedLetters();
+    var parts=aligned.join("").split("-");
+    var best="";
+    parts.forEach(function(p){if(p.length>best.length)best=p;});
+    return best;
+  }
+
+  var prevDraw=window.drawVault;
+  window.drawVault=function(){
+    enforceOneDash();
+    prevDraw();
+    var es=(st.lang==="es");
+    document.querySelectorAll("#ringCtrls .ctrl-row span").forEach(function(sp,i){
+      var cur=sp.innerText;
+      var lPart=cur.slice(cur.indexOf("("));
+      sp.innerText=(es?"Anillo ":"Ring ")+(i+1)+" "+lPart;
+    });
+    var aligned=getAlignedLetters();
+    var w=extractValidWord();
+    var prev=document.getElementById("wordPreview");
+    if(prev)prev.innerText=aligned.join(" ");
+    var b3=document.getElementById("btnLen3");
+    if(b3){
+      b3.innerText=w.length>=3?((es?"✅ Cobrar: ":"✅ Claim: ")+w+" ("+w.length+" "+(es?"letras)":"letters)")):(es?"Alineá al menos 3 letras seguidas":"Align at least 3 letters in a row");
+    }
+  };
+
+  var prevRearr=window.rearrangeRings;
+  window.rearrangeRings=function(){
+    dashSpots={};
+    prevRearr();
+    window.drawVault();
+  };
+
+  var prevRender=window.render;
+  window.render=function(d){
+    prevRender(d);
+    if(d&&(d.status==="r1"||d.status==="r2"||d.status==="final")){
+      window.drawVault();
+    }
+  };
+
+  if(st.rings&&st.rings.length)window.drawVault();
+})();
+</script>
