@@ -996,3 +996,73 @@ function render(d){
   if(st.rings&&st.rings.length)window.drawVault();
 })();
 </script>
+<script>
+(function(){
+  var kIn=document.createElement("input");
+  kIn.id="gemKeyIn";
+  kIn.type="password";
+  kIn.placeholder="Clave API de Gemini (AIza...)";
+  kIn.value=localStorage.getItem("ws_gem_key")||"";
+  kIn.oninput=function(){localStorage.setItem("ws_gem_key",kIn.value.trim());};
+  var pIn=document.getElementById("pName");
+  if(pIn)pIn.parentNode.insertBefore(kIn,pIn.nextSibling);
+
+  var origCreate=window.createRoom;
+  window.createRoom=async function(){
+    var k=kIn.value.trim();
+    if(!k)return alert(st.lang==="es"?"Pegá tu clave API de Gemini primero":"Paste your Gemini API key first");
+    localStorage.setItem("ws_gem_key",k);
+    await origCreate();
+    if(st.room&&db){
+      await db.ref("vault/"+st.room+"/gemKey").set(k);
+    }
+  };
+
+  var lastMeaning="";
+  window.checkWordApi=async function(word,dLang){
+    var key=(st.data&&st.data.gemKey)||kIn.value.trim()||localStorage.getItem("ws_gem_key")||"";
+    var cacheKey=dLang+":"+word;
+    if(cacheKey in st.validCache){
+      lastMeaning=st.validCache[cacheKey].meaning||"";
+      return st.validCache[cacheKey].valid;
+    }
+    if(!key){
+      showMsg("⚠️ Falta clave API de Gemini","#f43f5e");
+      return false;
+    }
+    try{
+      showMsg(st.lang==="es"?"🔍 Verificando significado...":"🔍 Checking meaning...","#38bdf8");
+      var langName=(dLang==="en")?"English":"Spanish";
+      var prompt='Is "'+word+'" a valid, real common dictionary word in '+langName+'? Reject gibberish, abbreviations, or proper names. Respond ONLY with valid JSON: {"valid":true,"meaning":"short 3-to-5 word definition in '+langName+'"}';
+      var url="https://generativelanguage.googleapis"+".c"+"om/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(key);
+      var res=await fetch(url,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})
+      });
+      var data=await res.json();
+      var txt=data.candidates[0].content.parts[0].text.replace(/```json|```/g,"").trim();
+      var parsed=JSON.parse(txt);
+      var isOk=Boolean(parsed.valid);
+      lastMeaning=parsed.meaning||"";
+      st.validCache[cacheKey]={valid:isOk,meaning:lastMeaning};
+      return isOk;
+    }catch(e){
+      return false;
+    }
+  };
+
+  var origClaim=window.claimWord;
+  window.claimWord=async function(len){
+    lastMeaning="";
+    var beforeCnt=st.words.length;
+    await origClaim(len);
+    if(st.words.length>beforeCnt&&lastMeaning){
+      var firstPill=document.querySelector("#myWords .word-pill");
+      if(firstPill)firstPill.innerText+=" — "+lastMeaning;
+      showMsg("✅ "+lastMeaning,"#10b981");
+    }
+  };
+})();
+</script>
+
