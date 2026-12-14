@@ -563,3 +563,34 @@ function render(d){
   }
 })();
 </script>
+<script>
+(function(){
+  function addDashes(rings){
+    return rings.map(function(ring,idx){
+      if(idx<3)return ring;
+      return ring.map(function(ch,i){
+        return(i%3===0)?"-":ch;
+      });
+    });
+  }
+
+  var origRender=window.render;
+  window.render=function(d){
+    if(d&&d.rings&&d.rings.length){
+      d.rings=addDashes(d.rings);
+    }
+    origRender(d);
+    if(st.rings&&st.rings.length){
+      st.rings=addDashes(st.rings);
+      window.drawVault();
+    }
+  };
+
+  var origRearrange=window.rearrangeRings;
+  window.rearrangeRings=function(){
+    origRearrange();
+    st.rings=addDashes(st.rings);
+    window.drawVault();
+  };
+})();
+</script>
