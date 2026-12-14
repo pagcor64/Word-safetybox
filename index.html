@@ -908,3 +908,47 @@ function render(d){
   if(st.rings&&st.rings.length)window.drawVault();
 })();
 </script>
+<script>
+(function(){
+  var bigCss=document.createElement("style");
+  bigCss.innerHTML=".vault-wrap{width:336px!important;height:336px!important}"
+    +".r0{width:332px!important;height:332px!important}"
+    +".r1{width:274px!important;height:274px!important}"
+    +".r2{width:216px!important;height:216px!important}"
+    +".r3{width:158px!important;height:158px!important}"
+    +".r4{width:100px!important;height:100px!important}"
+    +".aim-line{height:154px!important;width:36px!important}"
+    +".ltr{font-size:16px!important}"
+    +".ltr.on{font-size:20px!important}";
+  document.head.appendChild(bigCss);
+
+  var prevDrawBig=window.drawVault;
+  window.drawVault=function(){
+    prevDrawBig();
+    var layer=document.getElementById("lettersLayer");
+    if(!layer||!st.rings||!st.rings.length)return;
+    layer.innerHTML="";
+    var bigRadii="151,122,93,64,35".split(",").map(Number);
+
+    st.rings.forEach(function(ring,rIdx){
+      var len=ring.length;
+      var off=((st.offsets.at(rIdx)%len)+len)%len;
+      var rad=bigRadii.at(rIdx);
+      for(var i=0;i<len;i++){
+        var charIdx=(off+i)%len;
+        var ang=(-Math.PI/2)+(i*(2*Math.PI/len));
+        var x=168+rad*Math.cos(ang);
+        var y=168+rad*Math.sin(ang);
+        var sp=document.createElement("div");
+        sp.className=i===0?"ltr on":"ltr";
+        sp.style.left=x+"px";
+        sp.style.top=y+"px";
+        sp.innerText=ring.at(charIdx);
+        layer.appendChild(sp);
+      }
+    });
+  };
+
+  if(st.rings&&st.rings.length)window.drawVault();
+})();
+</script>
