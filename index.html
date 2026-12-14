@@ -470,3 +470,30 @@ function render(d){
 </script>
 </body>
 </html>
+<script>
+(function(){
+  var prevDraw=window.drawVault;
+  window.drawVault=function(){
+    prevDraw();
+    var aligned=getAlignedLetters();
+    var w3=aligned.slice(0,3).join(" - ");
+    var w4=aligned.slice(0,4).join(" - ");
+    var w5=aligned.slice(0,5).join(" - ");
+    var prev=document.getElementById("wordPreview");
+    if(prev){
+      prev.style.fontSize="16px";
+      prev.style.letterSpacing="1px";
+      prev.innerHTML='<div style="color:#94a3b8;font-size:13px">3: <b style="color:#38bdf8">'+w3+'</b> &nbsp;|&nbsp; 4: <b style="color:#38bdf8">'+w4+'</b></div>'
+        +'<div style="color:#fbbf24;font-size:20px;margin-top:2px">5: <b>'+w5+'</b></div>';
+    }
+    var es=(st.lang==="es");
+    var b3=document.getElementById("btnLen3");
+    var b4=document.getElementById("btnLen4");
+    var b5=document.getElementById("btnLen5");
+    if(b3)b3.innerText=(es?"3 letras: ":"3 letters: ")+aligned.slice(0,3).join("-");
+    if(b4)b4.innerText=(es?"4 letras: ":"4 letters: ")+aligned.slice(0,4).join("-");
+    if(b5)b5.innerText=(es?"5 letras: ":"5 letters: ")+aligned.slice(0,5).join("-");
+  };
+  if(st.rings&&st.rings.length)window.drawVault();
+})();
+</script>
